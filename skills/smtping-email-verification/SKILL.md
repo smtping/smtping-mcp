@@ -63,11 +63,11 @@ Full request and response examples: https://smtping.com/docs
 
 ## Reading the results
 
-Map every `status` to one of three bands and report by band:
+Every result carries a `status` and a `band` decided by SMTPing. Report the `band` exactly as returned, never recompute it from the status (the API is the reference, so the answer matches the dashboard, the API and every integration). For reference:
 
 | band | statuses | what to tell the user |
 | --- | --- | --- |
-| safe | valid, alias | Send. |
+| safe | valid, valid_catchall, alias | Send. |
 | avoid | invalid, spamtrap, disposable, blacklisted, complainer, spambot, inbox_full | Remove before sending. |
 | judgement | catch_all, unknown, risky_legacy, role and anything else | Review. Send only to engaged or high-value contacts, in small batches. |
 
