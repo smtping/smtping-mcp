@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { Smtping } from '@smtping/sdk';
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const MAX_ROWS = 1000;
 const WAIT_SECONDS = 120;
 
@@ -54,7 +54,7 @@ server.registerTool(
   'verify_email',
   {
     title: 'Verify an email address',
-    description: 'Verifies one email address with SMTPing. Returns a status (valid, invalid, catch_all, spamtrap, disposable, etc.) and a band: safe (send), avoid (remove) or judgement (your call). Costs 1 credit.',
+    description: 'Verifies one email address with SMTPing. Returns a status (valid, invalid, catch_all, spamtrap, disposable, risky_legacy, etc.) and a band: safe (send), avoid (remove) or judgement (your call). Costs 1 credit.',
     inputSchema: { email: z.string().describe('The email address to verify') },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },

@@ -69,7 +69,7 @@ Map every `status` to one of three bands and report by band:
 | --- | --- | --- |
 | safe | valid, alias | Send. |
 | avoid | invalid, spamtrap, disposable, blacklisted, complainer, spambot, inbox_full | Remove before sending. |
-| judgement | catch_all, unknown, role and anything else | Review. Send only to engaged or high-value contacts, in small batches. |
+| judgement | catch_all, unknown, risky_legacy, role and anything else | Review. Send only to engaged or high-value contacts, in small batches. |
 
 Explain the risky ones in one line each when they appear:
 
@@ -77,6 +77,7 @@ Explain the risky ones in one line each when they appear:
 - **complainer**: known to mark mail as spam. Remove.
 - **disposable**: throwaway inbox, usually gone within hours. Remove from marketing lists, block at signup.
 - **catch_all**: the domain accepts every address, so the mailbox cannot be confirmed. Judgement call.
+- **risky_legacy**: an old email domain few people still use (aol.fr, wanadoo.fr, btinternet.com...). The checks could not confirm this mailbox and most of them are dead. Send only to contacts who engaged recently. Unlike unknown, it is charged.
 - **role** (info@, sales@): shared inbox, higher complaint rate. Fine for B2B replies, avoid for bulk marketing.
 
 ## Output
