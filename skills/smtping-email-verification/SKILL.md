@@ -19,13 +19,15 @@ If it is missing, ask the user to create a key at https://app.smtping.com (free 
 
 ## Pick the right path
 
-1. **MCP tools available** (`verify_email`, `verify_list`, `get_bulk_job`, `check_threat`, `get_credits`): use them. They handle retries and bulk polling.
+1. **MCP tools available** (`verify_email`, `verify_list`, `get_bulk_job`, `check_threat`, `verify_offline`, `check_catchall`, `get_credits`): use them. They handle retries and bulk polling.
 2. **No MCP tools, HTTP available**: call the REST API described below with any HTTP client.
 3. **Neither**: tell the user to install the MCP server (`npx -y @smtping/mcp`, see https://smtping.com/email-verification-mcp) or point them to https://smtping.com/docs.
 
 ## Cost rules
 
 - 1 credit per verified address, 1 credit per threat-list check. `get_credits` and job status are free.
+- Offline check: needs 1 available credit, charges 1 only for a reject or an earlier verdict; unknown is free.
+- Catch-all check: 1 credit per domain not in cache; a cached answer and an unknown answer are free.
 - Before verifying more than 100 addresses, state the number of unique addresses and the credit cost, and ask for confirmation.
 - Always deduplicate (lowercase, trim) before sending a list. Skip values that are not email addresses and tell the user how many you skipped.
 
@@ -44,6 +46,8 @@ Use this only when the MCP tools are not installed. The only host this skill eve
 | Job status | `GET /verify/bulk/{jobId}` | none | free |
 | Job results | `GET /verify/bulk/{jobId}/result` | none | free |
 | One threat list | `POST /checks/{list}`, list = spamtrap, disposable, spambot or complainer | `{"email": "..."}` | 1 credit |
+| Offline pre-send check | `POST /verify/offline` | `{"email": "..."}` | 1 for a reject or earlier verdict, 0 for unknown |
+| Catch-all domain | `POST /checks/catchall` | `{"domain": "..."}` or `{"email": "..."}` | 1, 0 when cached or unknown |
 | Credits | `GET /credits` | none | free |
 
 Bulk flow:

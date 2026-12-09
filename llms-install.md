@@ -41,6 +41,8 @@ Call the `get_credits` tool. It is free and returns the remaining credit balance
 - `verify_list` (1 credit per unique address): bulk job up to 100,000 addresses
 - `get_bulk_job` (free): progress and results of a bulk job
 - `check_threat` (1 credit): spamtrap, disposable, spambot or complainer lookup
+- `verify_offline` (1 credit for a reject or an earlier verdict, free when unknown): pre-send check from SMTPing data only, never contacts the mail server
+- `check_catchall` (1 credit, free when cached or unknown): is this domain catch-all
 - `get_credits` (free): remaining credits
 
-Tell the user that `verify_email`, `verify_list` and `check_threat` consume credits before calling them on large lists.
+Tell the user that `verify_email`, `verify_list`, `check_threat`, `verify_offline` and `check_catchall` consume credits before calling them on large lists.

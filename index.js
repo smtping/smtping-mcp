@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { Smtping } from '@smtping/sdk';
 
-const VERSION = '1.0.3';
+const VERSION = '1.1.0';
 const MAX_ROWS = 1000;
 const WAIT_SECONDS = 120;
 
@@ -123,6 +123,44 @@ server.registerTool(
   },
   async ({ list, email }) => {
     try { return text(await api().check(list, email)); } catch (e) { return fail(e); }
+  },
+);
+
+server.registerTool(
+  'verify_offline',
+  {
+    title: 'Offline pre-send check',
+    description: 'Checks one address using only SMTPing data, without contacting the mail server: syntax, MX, the spamtrap, complainer, blacklisted, spambot, disposable, typo and role lists, then the verdict of an earlier full verification of the same address. Returns status reject with reasons, a recorded verdict with verifiedAt (source history), or unknown. Needs 1 available credit; charges 1 only for a reject or a history verdict, unknown is free.',
+    inputSchema: { email: z.string().describe('The email address to check') },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  async ({ email }) => {
+    try {
+      const e = String(email || '').trim();
+      if (!e) return fail({ message: 'Email is required.' });
+      return text(await api().request('POST', '/verify/offline', { email: e }));
+    } catch (e) { return fail(e); }
+  },
+);
+
+server.registerTool(
+  'check_catchall',
+  {
+    title: 'Check whether a domain is catch-all',
+    description: 'Tells whether a domain accepts mail for every address (result catchall, not_catchall or unknown), detected the same way as a full verification. Pass a domain, or an email address and only its domain is checked. Costs 1 credit; answers are cached per domain for 7 days (1 hour for unknown) and a cached answer is free. Unknown is never charged.',
+    inputSchema: {
+      domain: z.string().optional().describe('The domain to check, e.g. example.com'),
+      email: z.string().optional().describe('An email address whose domain should be checked. Ignored when domain is set.'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  async ({ domain, email }) => {
+    try {
+      const d = String(domain || '').trim();
+      const e = String(email || '').trim();
+      if (!d && !e) return fail({ message: 'Pass a domain or an email address.' });
+      return text(await api().request('POST', '/checks/catchall', d ? { domain: d } : { email: e }));
+    } catch (e) { return fail(e); }
   },
 );
 

@@ -1,7 +1,7 @@
 {
   "name": "@smtping/mcp",
-  "version": "1.0.3",
-  "description": "Official SMTPing MCP server: let Claude, Cursor, VS Code and other AI assistants verify email addresses, clean lists and check spamtrap, disposable, spambot and complainer lists.",
+  "version": "1.1.0",
+  "description": "Official SMTPing MCP server: let Claude, Cursor, VS Code and other AI assistants verify email addresses, clean lists, run offline pre-send checks, detect catch-all domains and check spamtrap, disposable, spambot and complainer lists.",
   "mcpName": "io.github.smtping/smtping-mcp",
   "keywords": [
     "mcp",
