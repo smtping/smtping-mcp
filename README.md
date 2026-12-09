@@ -6,7 +6,7 @@ Official [Model Context Protocol](https://modelcontextprotocol.io) server for [S
 
 ## Remote server (no install)
 
-Prefer not to run Node? Add `https://mcp.smtping.com/mcp` as a custom connector in Claude (Settings > Connectors) or ChatGPT, then sign in with your SMTPing API key. Same 5 tools, OAuth 2.1, nothing stored on the server. Source: [smtping/smtping-mcp-remote](https://github.com/smtping/smtping-mcp-remote).
+Prefer not to run Node? Add `https://mcp.smtping.com/mcp` as a custom connector in Claude (Settings > Connectors) or ChatGPT, then sign in with your SMTPing API key. Same 7 tools, OAuth 2.1, nothing stored on the server. Source: [smtping/smtping-mcp-remote](https://github.com/smtping/smtping-mcp-remote).
 
 ## Tools
 
@@ -16,6 +16,8 @@ Prefer not to run Node? Add `https://mcp.smtping.com/mcp` as a custom connector 
 | `verify_list` | Verifies a list as one bulk job (up to 100,000), waits for results | 1 per unique address |
 | `get_bulk_job` | Progress and results of a bulk job | 0 |
 | `check_threat` | Looks up one address in the spamtrap, disposable, spambot or complainer list | 1 |
+| `verify_offline` | Pre-send check from SMTPing data only (lists, MX, earlier verdict), no SMTP | 1 for a reject or earlier verdict, 0 for unknown |
+| `check_catchall` | Is this domain catch-all? Cached per domain | 1, 0 when cached or unknown |
 | `get_credits` | Remaining credits and plan | 0 |
 
 ## Setup
