@@ -54,7 +54,7 @@ Use this only when the MCP tools are not installed. The only host this skill eve
 Bulk flow:
 
 1. For 10 addresses or fewer, call `/verify/single` for each. Above that, start one bulk job (up to 100,000 unique addresses); it returns `jobId` and `status`.
-2. Poll the job status every 5 to 30 seconds, increasing the interval. Status is one of `Queued`, `Processing`, `Succeeded`, `Failed`, `Cancelled`.
+2. Poll the job status every 5 to 30 seconds, increasing the interval. Status is one of `Preparing` (waiting to start), `Paused`, `Processing`, `Succeeded`, `Failed`. A failed job's `errorMessage` is a plain reason to show the user. Cancel with `cancel_bulk_job` (in a team, admins only).
 3. When it is `Succeeded`, fetch the results.
 4. Large jobs can take a while. If the user does not want to wait, give them the job id so they can come back to it.
 5. No job id (a new conversation, or a list uploaded on the dashboard)? List the jobs (`list_bulk_jobs` or `GET /verify/bulk?status=running`) and report processed, total and remaining for each.
