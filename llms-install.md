@@ -40,6 +40,7 @@ Call the `get_credits` tool. It is free and returns the remaining credit balance
 - `verify_email` (1 credit): one address, returns status and band (safe, avoid, judgement)
 - `verify_list` (1 credit per unique address): bulk job up to 100,000 addresses
 - `get_bulk_job` (free): progress (processed, total, remaining) and results of a bulk job
+- `cancel_bulk_job`: cancel a bulk job (what was checked stays charged, the rest is unknown and free)
 - `list_bulk_jobs` (free): the account's bulk jobs from every source, to follow a list without its job id
 - `check_threat` (1 credit): spamtrap, disposable, spambot or complainer lookup
 - `verify_offline` (1 credit for a reject or an earlier verdict, free when unknown): pre-send check from SMTPing data only, never contacts the mail server

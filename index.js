@@ -65,6 +65,7 @@ function progressOf(j) {
     started_at: j.startedAt ?? null,
     finished_at: j.finishedAt ?? null,
     error_message: j.errorMessage ?? null,
+    cancelled: j.cancelled ?? false,
   };
   if (j.summary && j.status === 'Processing') out.counts_so_far = j.summary;
   return out;
@@ -165,6 +166,28 @@ server.registerTool(
   },
   async ({ status, page, page_size }) => {
     try { return text(await listJobs(api(), { status, page, page_size })); } catch (e) { return fail(e); }
+  },
+);
+
+server.registerTool(
+  'cancel_bulk_job',
+  {
+    title: 'Cancel a bulk job',
+    description: 'Cancels one SMTPing bulk job. What is spent stays spent: a job that has not started is closed at once with no charge; a running job stops at its next stop point, the addresses already checked are delivered and charged, the others come back as unknown (not checked) and are free. Ask the user before calling it. Calling it twice is harmless. A finished job cannot be cancelled. No job_id? Call list_bulk_jobs first.',
+    inputSchema: { job_id: z.string().describe('The job_id returned by verify_list or list_bulk_jobs') },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  },
+  async ({ job_id }) => {
+    try {
+      const r = await api().request('POST', `/verify/bulk/${encodeURIComponent(job_id)}/cancel`);
+      return text({
+        job_id,
+        status: r?.status ?? null,
+        cancelled: r?.cancelled ?? true,
+        message: r?.message ?? null,
+        next: r?.status === 'Failed' ? 'Closed before any check. Nothing was charged.' : 'Call get_bulk_job with this job_id: once Succeeded it returns the addresses checked.',
+      });
+    } catch (e) { return fail(e); }
   },
 );
 

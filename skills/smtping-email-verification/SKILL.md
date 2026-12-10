@@ -19,7 +19,7 @@ If it is missing, ask the user to create a key at https://app.smtping.com (free 
 
 ## Pick the right path
 
-1. **MCP tools available** (`verify_email`, `verify_list`, `get_bulk_job`, `list_bulk_jobs`, `check_threat`, `verify_offline`, `check_catchall`, `get_credits`): use them. They handle retries and bulk polling.
+1. **MCP tools available** (`verify_email`, `verify_list`, `get_bulk_job`, `list_bulk_jobs`, `cancel_bulk_job`, `check_threat`, `verify_offline`, `check_catchall`, `get_credits`): use them. They handle retries and bulk polling.
 2. **No MCP tools, HTTP available**: call the REST API described below with any HTTP client.
 3. **Neither**: tell the user to install the MCP server (`npx -y @smtping/mcp`, see https://smtping.com/email-verification-mcp) or point them to https://smtping.com/docs.
 
