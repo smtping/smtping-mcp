@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { Smtping } from '@smtping/sdk';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const MAX_ROWS = 1000;
 const WAIT_SECONDS = 120;
 
@@ -48,6 +48,48 @@ function summarize(rows) {
   };
 }
 
+
+// Progress of one job in the tool's snake_case shape. The counts are what the API says, never a guess.
+function progressOf(j) {
+  const out = {
+    job_id: j.jobId,
+    status: j.status,
+    progress: j.progress ?? null,
+    processed_emails: j.processedEmails ?? 0,
+    total_emails: j.totalEmails ?? null,
+    remaining_emails: j.remainingEmails ?? null,
+    queue_position: j.queuePosition ?? null,
+    source: j.source ?? null,
+    file_name: j.fileName ?? null,
+    created_at: j.createdAt ?? null,
+    started_at: j.startedAt ?? null,
+    finished_at: j.finishedAt ?? null,
+    error_message: j.errorMessage ?? null,
+    cancelled: j.cancelled ?? false,
+  };
+  if (j.summary && j.status === 'Processing') out.counts_so_far = j.summary;
+  return out;
+}
+
+const JOB_FILTERS = ['running', 'preparing', 'succeeded', 'failed'];
+
+// GET /verify/bulk through the client's own request (works with any @smtping/sdk 1.x).
+async function listJobs(smtping, { status, page = 1, page_size = 20 } = {}) {
+  const q = new URLSearchParams();
+  if (status) q.set('status', status === 'queued' ? 'preparing' : status); // queued: the old name
+  q.set('page', String(page));
+  q.set('pageSize', String(page_size));
+  const r = await smtping.request('GET', `/verify/bulk?${q}`);
+  const jobs = (r && r.items) || [];
+  return {
+    page: r?.page ?? page,
+    total_pages: r?.totalPages ?? 1,
+    total_count: r?.totalCount ?? jobs.length,
+    jobs: jobs.map(progressOf),
+    ...(r?.totalPages > (r?.page ?? page) ? { next: `More jobs: call list_bulk_jobs with page ${(r?.page ?? page) + 1}.` } : {}),
+  };
+}
+
 const server = new McpServer({ name: 'smtping', version: VERSION });
 
 server.registerTool(
@@ -80,7 +122,7 @@ server.registerTool(
       if (emails.length <= 10) return text(summarize(await smtping.verifyMany(emails)));
       const job = await smtping.bulk.create(emails);
       const wait = (wait_seconds ?? WAIT_SECONDS) * 1000;
-      if (!wait) return text({ job_id: job.jobId, status: job.status, total: job.totalEmails, next: 'Call get_bulk_job with this job_id.' });
+      if (!wait) return text({ job_id: job.jobId, status: job.status, total: job.totalEmails, next: 'Call get_bulk_job with this job_id. If it is lost, list_bulk_jobs finds it.' });
       try {
         const rows = await smtping.bulk.wait(job.jobId, { timeout: wait, interval: 3000 });
         return text({ job_id: job.jobId, ...summarize(rows) });
@@ -96,16 +138,55 @@ server.registerTool(
   'get_bulk_job',
   {
     title: 'Get a bulk job',
-    description: 'Returns the progress of a SMTPing bulk job, and its results once it has succeeded.',
-    inputSchema: { job_id: z.string().describe('The job_id returned by verify_list') },
+    description: 'Answers "how far along is my list?" for one SMTPing bulk job: status, processed_emails, total_emails and remaining_emails (and queue_position while it is Preparing), plus counts_so_far while it runs. Once it has succeeded, returns the results. Free. No job_id? Call list_bulk_jobs first.',
+    inputSchema: { job_id: z.string().describe('The job_id returned by verify_list or list_bulk_jobs') },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
   async ({ job_id }) => {
     try {
       const smtping = api();
       const st = await smtping.bulk.get(job_id);
-      if (st.status !== 'Succeeded') return text(st);
-      return text({ job_id, status: st.status, ...summarize(await smtping.bulk.results(job_id)) });
+      if (st.status !== 'Succeeded') return text(progressOf({ jobId: job_id, ...st }));
+      return text({ job_id, status: st.status, total_emails: st.totalEmails ?? null, remaining_emails: 0, ...summarize(await smtping.bulk.results(job_id)) });
+    } catch (e) { return fail(e); }
+  },
+);
+
+server.registerTool(
+  'list_bulk_jobs',
+  {
+    title: 'List bulk jobs',
+    description: 'Lists the SMTPing bulk jobs of this account, newest first, from every source: dashboard uploads, the API, this MCP server and the integrations (n8n and others). Use it to answer "how far along is my list?" or "what is running?" when you have no job_id, for example in a new conversation. Each job has status, processed_emails, total_emails, remaining_emails, queue_position, source and file_name. Status is Preparing (waiting to start), Paused, Processing, Succeeded or Failed. Filter with status running, preparing, succeeded or failed. Free. Call get_bulk_job with a job_id for the counts so far or the results.',
+    inputSchema: {
+      status: z.enum([...JOB_FILTERS, 'queued']).optional().describe('Only jobs in this state. Omit for every job.'),
+      page: z.number().int().min(1).optional().describe('Page number, from 1. Default 1.'),
+      page_size: z.number().int().min(1).max(100).optional().describe('Jobs per page, 1-100. Default 20.'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  async ({ status, page, page_size }) => {
+    try { return text(await listJobs(api(), { status, page, page_size })); } catch (e) { return fail(e); }
+  },
+);
+
+server.registerTool(
+  'cancel_bulk_job',
+  {
+    title: 'Cancel a bulk job',
+    description: 'Cancels one SMTPing bulk job. What is spent stays spent: a job that has not started is closed at once with no charge; a running job stops at its next stop point, the addresses already checked are delivered and charged, the others come back as unknown (not checked) and are free. Ask the user before calling it. Calling it twice is harmless. A finished job cannot be cancelled. No job_id? Call list_bulk_jobs first.',
+    inputSchema: { job_id: z.string().describe('The job_id returned by verify_list or list_bulk_jobs') },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  },
+  async ({ job_id }) => {
+    try {
+      const r = await api().request('POST', `/verify/bulk/${encodeURIComponent(job_id)}/cancel`);
+      return text({
+        job_id,
+        status: r?.status ?? null,
+        cancelled: r?.cancelled ?? true,
+        message: r?.message ?? null,
+        next: r?.status === 'Failed' ? 'Closed before any check. Nothing was charged.' : 'Call get_bulk_job with this job_id: once Succeeded it returns the addresses checked.',
+      });
     } catch (e) { return fail(e); }
   },
 );
