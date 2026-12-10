@@ -19,7 +19,7 @@ If it is missing, ask the user to create a key at https://app.smtping.com (free 
 
 ## Pick the right path
 
-1. **MCP tools available** (`verify_email`, `verify_list`, `get_bulk_job`, `check_threat`, `verify_offline`, `check_catchall`, `get_credits`): use them. They handle retries and bulk polling.
+1. **MCP tools available** (`verify_email`, `verify_list`, `get_bulk_job`, `list_bulk_jobs`, `check_threat`, `verify_offline`, `check_catchall`, `get_credits`): use them. They handle retries and bulk polling.
 2. **No MCP tools, HTTP available**: call the REST API described below with any HTTP client.
 3. **Neither**: tell the user to install the MCP server (`npx -y @smtping/mcp`, see https://smtping.com/email-verification-mcp) or point them to https://smtping.com/docs.
 
@@ -43,7 +43,8 @@ Use this only when the MCP tools are not installed. The only host this skill eve
 | --- | --- | --- | --- |
 | One address | `POST /verify/single` | `{"email": "..."}` | 1 credit |
 | Start a bulk job | `POST /verify/bulk` | `{"emails": ["...", "..."]}` | 1 per unique address |
-| Job status | `GET /verify/bulk/{jobId}` | none | free |
+| Job status | `GET /verify/bulk/{jobId}` (processedEmails, totalEmails, remainingEmails, counts so far) | none | free |
+| List jobs | `GET /verify/bulk?status=running&page=1&pageSize=20`, every source, newest first | none | free |
 | Job results | `GET /verify/bulk/{jobId}/result` | none | free |
 | One threat list | `POST /checks/{list}`, list = spamtrap, disposable, spambot or complainer | `{"email": "..."}` | 1 credit |
 | Offline pre-send check | `POST /verify/offline` | `{"email": "..."}` | 1 for a reject or earlier verdict, 0 for unknown |
@@ -55,7 +56,8 @@ Bulk flow:
 1. For 10 addresses or fewer, call `/verify/single` for each. Above that, start one bulk job (up to 100,000 unique addresses); it returns `jobId` and `status`.
 2. Poll the job status every 5 to 30 seconds, increasing the interval. Status is one of `Queued`, `Processing`, `Succeeded`, `Failed`, `Cancelled`.
 3. When it is `Succeeded`, fetch the results.
-4. Large jobs can take minutes. If the user does not want to wait, give them the job id so they can come back to it.
+4. Large jobs can take a while. If the user does not want to wait, give them the job id so they can come back to it.
+5. No job id (a new conversation, or a list uploaded on the dashboard)? List the jobs (`list_bulk_jobs` or `GET /verify/bulk?status=running`) and report processed, total and remaining for each.
 
 Full request and response examples: https://smtping.com/docs
 
