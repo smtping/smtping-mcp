@@ -31,6 +31,11 @@ function api() {
 const text = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (e) => ({ isError: true, content: [{ type: 'text', text: `SMTPing error${e.status ? ` (HTTP ${e.status})` : ''}: ${e.message}` }] });
 
+// Catch-all facts: only what the API sent. Absent or null means not known, so the key is left out.
+const ROW_FACTS = ['catchAllDomain', 'catchAllResolved'];
+const JOB_FACTS = ['catchAllResolvedValid', 'catchAllResolvedInvalid'];
+const known = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] != null).map((k) => [k, o[k]]));
+
 function summarize(rows) {
   const counts = { safe: 0, avoid: 0, judgement: 0 };
   const byStatus = {};
@@ -38,7 +43,7 @@ function summarize(rows) {
     if (counts[r.band] != null) counts[r.band]++;
     byStatus[r.status] = (byStatus[r.status] || 0) + 1;
   }
-  const compact = rows.slice(0, MAX_ROWS).map((r) => ({ email: r.email, status: r.status, band: r.band }));
+  const compact = rows.slice(0, MAX_ROWS).map((r) => ({ email: r.email, status: r.status, band: r.band, ...known(r, ROW_FACTS) }));
   return {
     total: rows.length,
     bands: counts,
@@ -96,7 +101,7 @@ server.registerTool(
   'verify_email',
   {
     title: 'Verify an email address',
-    description: 'Verifies one email address with SMTPing. Returns a status (valid, invalid, catch_all, spamtrap, disposable, risky, risky_legacy, etc.) and a band: safe (send), avoid (remove) or judgement (your call). Status risky: the address was checked, but nothing proves that the mailbox exists or not. Status unknown: it could not be checked this time, and is free. Costs 1 credit.',
+    description: 'Verifies one email address with SMTPing. Returns a status (valid, invalid, catchall, spamtrap, disposable, risky, risky_legacy, etc.) and a band: safe (send), avoid (remove) or judgement (your call). Status catchall: the domain accepts every address and this one could not be confirmed. Status risky: the address was checked, but nothing proves that the mailbox exists or not. Status unknown: it could not be checked this time, and is free. catchAllDomain (yes, no or unknown) tells whether the domain accepts every address; catchAllResolved is true when it does and the address still got a clear verdict, valid or invalid. When they are missing, they are not known. Costs 1 credit.',
     inputSchema: { email: z.string().describe('The email address to verify') },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
@@ -138,7 +143,7 @@ server.registerTool(
   'get_bulk_job',
   {
     title: 'Get a bulk job',
-    description: 'Answers "how far along is my list?" for one SMTPing bulk job: status, processed_emails, total_emails and remaining_emails (and queue_position while it is Preparing), plus counts_so_far while it runs (there, risky is the total of everything not valid, invalid or unknown; riskyBreakdown.riskyVerdict is the risky status alone and is already in that total). Once it has succeeded, returns the results. Free. No job_id? Call list_bulk_jobs first.',
+    description: 'Answers "how far along is my list?" for one SMTPing bulk job: status, processed_emails, total_emails and remaining_emails (and queue_position while it is Preparing), plus counts_so_far while it runs (there, risky is the total of everything not valid, invalid or unknown; riskyBreakdown.riskyVerdict is the risky status alone and is already in that total). Once it has succeeded, returns the results, with catchAllResolvedValid and catchAllResolvedInvalid when known: addresses on catch-all domains that still got a clear verdict, already included in valid and invalid. Free. No job_id? Call list_bulk_jobs first.',
     inputSchema: { job_id: z.string().describe('The job_id returned by verify_list or list_bulk_jobs') },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
@@ -147,7 +152,7 @@ server.registerTool(
       const smtping = api();
       const st = await smtping.bulk.get(job_id);
       if (st.status !== 'Succeeded') return text(progressOf({ jobId: job_id, ...st }));
-      return text({ job_id, status: st.status, total_emails: st.totalEmails ?? null, remaining_emails: 0, ...summarize(await smtping.bulk.results(job_id)) });
+      return text({ job_id, status: st.status, total_emails: st.totalEmails ?? null, remaining_emails: 0, ...known(st.summary, JOB_FACTS), ...summarize(await smtping.bulk.results(job_id)) });
     } catch (e) { return fail(e); }
   },
 );
