@@ -73,22 +73,32 @@ Every result carries a `status` and a `band` decided by SMTPing. Report the `ban
 
 | band | statuses | what to tell the user |
 | --- | --- | --- |
-| safe | valid, valid_catchall, alias | Send. |
+| safe | valid, alias | Send. |
 | avoid | invalid, spamtrap, disposable, blacklisted, complainer, spambot, inbox_full | Remove before sending. |
-| judgement | catch_all, risky, risky_legacy, unknown, role and anything else | Review. Send only to engaged or high-value contacts, in small batches. |
+| judgement | catchall, risky, risky_legacy, unknown, role and anything else | Review. Send only to engaged or high-value contacts, in small batches. |
 
 Explain these statuses in one line each when they appear:
 
 - **spamtrap**: address used to catch senders with poor list hygiene. One hit can damage domain reputation. Always remove.
 - **complainer**: known to mark mail as spam. Remove.
 - **disposable**: throwaway inbox, usually gone within hours. Remove from marketing lists, block at signup.
-- **catch_all**: the domain accepts every address, so the mailbox cannot be confirmed. Judgement call.
+- **catchall**: The domain accepts every address and this one could not be confirmed. Send carefully, in small batches.
 - **risky**: We checked this address, but nothing proves that the mailbox exists or not. Send only to people who opened or clicked recently, in small batches. Charged like every verdict. Only unknown is free.
 - **unknown**: We could not check this address this time, for example because its DNS did not answer. Unknown is free: check it again later.
 - **risky_legacy**: an old email domain few people still use (aol.fr, wanadoo.fr, btinternet.com...). The checks could not confirm this mailbox and most of them are dead. Send only to contacts who engaged recently. Unlike unknown, it is charged.
 - **role** (info@, sales@): shared inbox, higher complaint rate. Fine for B2B replies, avoid for bulk marketing.
 
 In the `summary` of a bulk job, `risky` is the total of every address that is not valid, invalid or unknown. The `risky` status alone is `riskyBreakdown.riskyVerdict`, already part of that total: never add the two.
+
+### Catch-all domains
+
+A catch-all domain accepts every address, so most checkers stop there. SMTPing still gives many of these addresses a clear answer, valid or invalid: we call them catch-all resolved. The ones that stay `catchall` could not be confirmed.
+
+- `catchAllDomain` on a result: `yes`, `no` or `unknown`.
+- `catchAllResolved` on a result: true when the domain is catch-all and the verdict is still clear, valid or invalid.
+- `catchAllResolvedValid` and `catchAllResolvedInvalid` on a finished bulk job: how many. They are already part of the valid and invalid counts: never add them to a total.
+
+When one of these is missing or null, it is not known (an old result, or a list still running). Do not report it as "no" or 0.
 
 ## Output
 
