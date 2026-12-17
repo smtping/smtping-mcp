@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { Smtping } from '@smtping/sdk';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const MAX_ROWS = 1000;
 const WAIT_SECONDS = 120;
 
@@ -96,7 +96,7 @@ server.registerTool(
   'verify_email',
   {
     title: 'Verify an email address',
-    description: 'Verifies one email address with SMTPing. Returns a status (valid, invalid, catch_all, spamtrap, disposable, risky_legacy, etc.) and a band: safe (send), avoid (remove) or judgement (your call). Costs 1 credit.',
+    description: 'Verifies one email address with SMTPing. Returns a status (valid, invalid, catch_all, spamtrap, disposable, risky, risky_legacy, etc.) and a band: safe (send), avoid (remove) or judgement (your call). Status risky: the address was checked, but nothing proves that the mailbox exists or not. Status unknown: it could not be checked this time, and is free. Costs 1 credit.',
     inputSchema: { email: z.string().describe('The email address to verify') },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
@@ -138,7 +138,7 @@ server.registerTool(
   'get_bulk_job',
   {
     title: 'Get a bulk job',
-    description: 'Answers "how far along is my list?" for one SMTPing bulk job: status, processed_emails, total_emails and remaining_emails (and queue_position while it is Preparing), plus counts_so_far while it runs. Once it has succeeded, returns the results. Free. No job_id? Call list_bulk_jobs first.',
+    description: 'Answers "how far along is my list?" for one SMTPing bulk job: status, processed_emails, total_emails and remaining_emails (and queue_position while it is Preparing), plus counts_so_far while it runs (there, risky is the total of everything not valid, invalid or unknown; riskyBreakdown.riskyVerdict is the risky status alone and is already in that total). Once it has succeeded, returns the results. Free. No job_id? Call list_bulk_jobs first.',
     inputSchema: { job_id: z.string().describe('The job_id returned by verify_list or list_bulk_jobs') },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
