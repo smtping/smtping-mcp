@@ -17,6 +17,12 @@ Prefer not to run Node? Add `https://mcp.smtping.com/mcp` as a custom connector 
 | `get_bulk_job` | Progress (processed, total, remaining, counts so far) and results of a bulk job | 0 |
 | `cancel_bulk_job` | Cancel a bulk job: what was checked stays charged, the rest comes back unknown and free | 0 |
 | `list_bulk_jobs` | Your bulk jobs from every source (dashboard, API, MCP, integrations), newest first: how far along is my list? | 0 |
+| `list_syncs` | Your syncs: status, next run, pings used this month, last results | 0 |
+| `list_sync_sources` | The platforms you connected in the dashboard, and their lists | 0 |
+| `create_sync` | Verify the new contacts of a list on their own, with a monthly limit | 1 per new contact |
+| `run_sync` | Run a sync now, or resume it | 1 per new contact |
+| `pause_sync` | Pause a sync | 0 |
+| `get_sync_runs` | The runs of a sync, and a link to the results of one | 0 |
 | `check_threat` | Looks up one address in the spamtrap, disposable, spambot or complainer list | 1 |
 | `verify_offline` | Pre-send check from SMTPing data only (lists, MX, earlier verdict), no SMTP | 1 for a reject or earlier verdict, 0 for unknown |
 | `check_catchall` | Is this domain catch-all? Cached per domain | 1, 0 when cached or unknown |

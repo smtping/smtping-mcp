@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { Smtping } from '@smtping/sdk';
+import { SYNC_TOOLS, runSyncTool } from './sync.js';
 
 const VERSION = '1.3.0';
 const MAX_ROWS = 1000;
@@ -262,5 +263,18 @@ server.registerTool(
     try { return text(await api().credits()); } catch (e) { return fail(e); }
   },
 );
+
+// The same tools as the hosted server, declared once in sync.js.
+const zodOf = (p, required) => {
+  let t = p.enum ? z.enum(p.enum) : p.type === 'integer' ? z.number().int().min(p.minimum) : p.type === 'boolean' ? z.boolean() : p.pattern ? z.string().regex(new RegExp(p.pattern)) : z.string();
+  if (!required) t = t.optional();
+  return p.description ? t.describe(p.description) : t;
+};
+for (const { name, title, description, inputSchema, annotations } of SYNC_TOOLS) {
+  const shape = Object.fromEntries(Object.entries(inputSchema.properties).map(([k, p]) => [k, zodOf(p, inputSchema.required.includes(k))]));
+  server.registerTool(name, { title, description, inputSchema: shape, annotations }, async (a) => {
+    try { const s = api(); return text(await runSyncTool(name, a, (...r) => s.request(...r))); } catch (e) { return fail(e); }
+  });
+}
 
 await server.connect(new StdioServerTransport());
