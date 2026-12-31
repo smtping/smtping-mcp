@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- `verify_file`: verifies every address of a local .csv or .txt file as one bulk job. Duplicates are removed. A missing file, an empty file or a file with no address costs nothing.
+- `export_results`: writes every result of a finished job to a new CSV file. It never overwrites a file.
+- `get_bulk_job`: `offset`, `limit` (1 to 1000) and `band` (safe, avoid or judgement), and `next_offset` in the answer. Every row of a list can now be read, whatever its size. Calls without them work as before.
+- Status `allowlisted`, in the `safe` band: the address is on your own allow list. Free.
+
+### Changed
+
+- The texts say ping instead of credit. Tool names and fields are the same.
+
 ## 1.3.0
 
 ### Added

@@ -1,6 +1,6 @@
 ---
 name: smtping-email-verification
-description: Verify email addresses with the SMTPing API before sending, importing or storing them. Use when the user asks to verify, validate, check or clean one email address or a list (CSV, pasted text, CRM export), wants to know which contacts are safe to email, asks about bounces, disposable, spamtrap, spambot or complainer addresses, or asks for their SMTPing credit balance.
+description: Verify email addresses with the SMTPing API before sending, importing or storing them. Use when the user asks to verify, validate, check or clean one email address or a list (CSV, pasted text, CRM export), wants to know which contacts are safe to email, asks about bounces, disposable, spamtrap, spambot or complainer addresses, or asks for their SMTPing ping balance.
 license: MIT
 metadata:
   homepage: https://smtping.com/email-verification-ai-agent
@@ -15,20 +15,20 @@ Verify email addresses through SMTPing and turn the results into a clear decisio
 ## Setup
 
 An API key must be available in the `SMTPING_API_KEY` environment variable.
-If it is missing, ask the user to create a key at https://app.smtping.com (free account, 25 free credits per day) and set it. Never invent or guess a key, and never print the key back in full.
+If it is missing, ask the user to create a key at https://app.smtping.com (free account, 25 free pings per day) and set it. Never invent or guess a key, and never print the key back in full.
 
 ## Pick the right path
 
-1. **MCP tools available** (`verify_email`, `verify_list`, `get_bulk_job`, `list_bulk_jobs`, `cancel_bulk_job`, `check_threat`, `verify_offline`, `check_catchall`, `get_credits`): use them. They handle retries and bulk polling.
+1. **MCP tools available** (`verify_email`, `verify_list`, `verify_file` or `verify_text`, `get_bulk_job`, `export_results`, `list_bulk_jobs`, `cancel_bulk_job`, `check_threat`, `verify_offline`, `check_catchall`, `get_credits`): use them. They handle retries and bulk polling. For a file, never copy the addresses one by one: call `verify_file` with its path (local server) or `verify_text` with its content (remote server). To read more than 1,000 rows, call `get_bulk_job` again with `offset` = `next_offset`, or `export_results` for the full CSV (local server).
 2. **No MCP tools, HTTP available**: call the REST API described below with any HTTP client.
 3. **Neither**: tell the user to install the MCP server (`npx -y @smtping/mcp`, see https://smtping.com/email-verification-mcp) or point them to https://smtping.com/docs.
 
 ## Cost rules
 
-- 1 credit per verified address, 1 credit per threat-list check. `get_credits` and job status are free.
-- Offline check: needs 1 available credit, charges 1 only for a reject or an earlier verdict; unknown is free.
-- Catch-all check: 1 credit per domain not in cache; a cached answer and an unknown answer are free.
-- Before verifying more than 100 addresses, state the number of unique addresses and the credit cost, and ask for confirmation.
+- 1 ping per verified address, 1 ping per threat-list check. `get_credits` and job status are free.
+- Offline check: needs 1 available ping, charges 1 only for a reject or an earlier verdict; unknown is free.
+- Catch-all check: 1 ping per domain not in cache; a cached answer and an unknown answer are free.
+- Before verifying more than 100 addresses, state the number of unique addresses and the ping cost, and ask for confirmation.
 - Always deduplicate (lowercase, trim) before sending a list. Skip values that are not email addresses and tell the user how many you skipped.
 
 ## REST API
@@ -41,15 +41,15 @@ Use this only when the MCP tools are not installed. The only host this skill eve
 
 | Task | Method and path | Body | Cost |
 | --- | --- | --- | --- |
-| One address | `POST /verify/single` | `{"email": "..."}` | 1 credit |
+| One address | `POST /verify/single` | `{"email": "..."}` | 1 ping |
 | Start a bulk job | `POST /verify/bulk` | `{"emails": ["...", "..."]}` | 1 per unique address |
 | Job status | `GET /verify/bulk/{jobId}` (processedEmails, totalEmails, remainingEmails, counts so far) | none | free |
 | List jobs | `GET /verify/bulk?status=running&page=1&pageSize=20`, every source, newest first | none | free |
 | Job results | `GET /verify/bulk/{jobId}/result` | none | free |
-| One threat list | `POST /checks/{list}`, list = spamtrap, disposable, spambot or complainer | `{"email": "..."}` | 1 credit |
+| One threat list | `POST /checks/{list}`, list = spamtrap, disposable, spambot or complainer | `{"email": "..."}` | 1 ping |
 | Offline pre-send check | `POST /verify/offline` | `{"email": "..."}` | 1 for a reject or earlier verdict, 0 for unknown |
 | Catch-all domain | `POST /checks/catchall` | `{"domain": "..."}` or `{"email": "..."}` | 1, 0 when cached or unknown |
-| Credits | `GET /credits` | none | free |
+| Pings | `GET /credits` | none | free |
 
 Bulk flow:
 
@@ -64,7 +64,7 @@ Full request and response examples: https://smtping.com/docs
 ### Errors
 
 - 401 or 403: key missing or wrong. Ask the user to check `SMTPING_API_KEY`.
-- 402: not enough credits. Tell the user, link https://smtping.com/pricing, do not retry.
+- 402: not enough pings. Tell the user, link https://smtping.com/pricing, do not retry.
 - 429 or 5xx: wait a few seconds and retry, at most 3 times.
 
 ## Reading the results
@@ -73,12 +73,13 @@ Every result carries a `status` and a `band` decided by SMTPing. Report the `ban
 
 | band | statuses | what to tell the user |
 | --- | --- | --- |
-| safe | valid, alias | Send. |
+| safe | valid, alias, allowlisted | Send. |
 | avoid | invalid, spamtrap, disposable, blacklisted, complainer, spambot, inbox_full | Remove before sending. |
 | judgement | catchall, risky, risky_legacy, unknown, role and anything else | Review. Send only to engaged or high-value contacts, in small batches. |
 
 Explain these statuses in one line each when they appear:
 
+- **allowlisted**: on the user's own allow list. Safe, and free.
 - **spamtrap**: address used to catch senders with poor list hygiene. One hit can damage domain reputation. Always remove.
 - **complainer**: known to mark mail as spam. Remove.
 - **disposable**: throwaway inbox, usually gone within hours. Remove from marketing lists, block at signup.
