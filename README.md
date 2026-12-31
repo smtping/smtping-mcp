@@ -6,21 +6,31 @@ Official [Model Context Protocol](https://modelcontextprotocol.io) server for [S
 
 ## Remote server (no install)
 
-Prefer not to run Node? Add `https://mcp.smtping.com/mcp` as a custom connector in Claude (Settings > Connectors) or ChatGPT, then sign in with your SMTPing API key. Same 8 tools, OAuth 2.1, nothing stored on the server. Source: [smtping/smtping-mcp-remote](https://github.com/smtping/smtping-mcp-remote).
+Prefer not to run Node? Add `https://mcp.smtping.com/mcp` as a custom connector in Claude (Settings > Connectors) or ChatGPT, then sign in with your SMTPing API key. The same checks, with `verify_text` for a file or a pasted text, OAuth 2.1, nothing stored on the server. Source: [smtping/smtping-mcp-remote](https://github.com/smtping/smtping-mcp-remote).
 
 ## Tools
 
-| tool | what it does | credits |
+| tool | what it does | pings |
 | --- | --- | --- |
 | `verify_email` | Verifies one address: status plus band (safe, avoid, judgement) | 1 |
 | `verify_list` | Verifies a list as one bulk job (up to 100,000), waits for results | 1 per unique address |
-| `get_bulk_job` | Progress (processed, total, remaining, counts so far) and results of a bulk job | 0 |
+| `verify_file` | Verifies every address of a local .csv or .txt file (up to 100,000), duplicates removed | 1 per unique address |
+| `get_bulk_job` | Progress (processed, total, remaining, counts so far) and results of a bulk job, up to 1,000 rows per call (`offset`, `limit`, `band`) | 0 |
+| `export_results` | Writes every result of a finished job to a new CSV file | 0 |
 | `cancel_bulk_job` | Cancel a bulk job: what was checked stays charged, the rest comes back unknown and free | 0 |
 | `list_bulk_jobs` | Your bulk jobs from every source (dashboard, API, MCP, integrations), newest first: how far along is my list? | 0 |
 | `check_threat` | Looks up one address in the spamtrap, disposable, spambot or complainer list | 1 |
 | `verify_offline` | Pre-send check from SMTPing data only (lists, MX, earlier verdict), no SMTP | 1 for a reject or earlier verdict, 0 for unknown |
 | `check_catchall` | Is this domain catch-all? Cached per domain | 1, 0 when cached or unknown |
-| `get_credits` | Remaining credits and plan | 0 |
+| `get_credits` | Remaining pings and plan | 0 |
+
+Unknown results and addresses on your own allow list are free.
+
+### Verify a file
+
+> "Verify C:\Users\me\Downloads\leads.csv and save the results next to it."
+
+The assistant calls `verify_file` with the path, follows the job with `get_bulk_job`, then calls `export_results` with the path of the new CSV. The file is read on your computer and only the addresses are sent to SMTPing. An existing file is never overwritten.
 
 ## Setup
 

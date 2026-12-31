@@ -3,10 +3,13 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { Smtping } from '@smtping/sdk';
+import { readEmailFile, newCsvPath, writeResults } from './files.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const MAX_ROWS = 1000;
 const WAIT_SECONDS = 120;
+const FILE_ROWS = 100; // rows shown right after a file; the rest through get_bulk_job or export_results
+const FILE_WAIT_SECONDS = 45; // many clients stop waiting for a tool after 60 s
 
 if (process.argv.includes('--check')) {
   console.log(`smtping-mcp ${VERSION} ok`);
@@ -18,12 +21,14 @@ if (process.argv.includes('--version') || process.argv.includes('-v')) {
 }
 
 let client;
-function api() {
-  if (!client) {
+function api(options) {
+  if (!client || options) {
     if (!process.env.SMTPING_API_KEY) {
       throw new Error('SMTPING_API_KEY is not set. Create a key at https://app.smtping.com and add it to the "env" block of your MCP config.');
     }
-    client = new Smtping({ apiKey: process.env.SMTPING_API_KEY, userAgent: `smtping-mcp/${VERSION}` });
+    const made = new Smtping({ apiKey: process.env.SMTPING_API_KEY, userAgent: `smtping-mcp/${VERSION}`, ...options });
+    if (options) return made;
+    client = made;
   }
   return client;
 }
@@ -36,23 +41,28 @@ const ROW_FACTS = ['catchAllDomain', 'catchAllResolved'];
 const JOB_FACTS = ['catchAllResolvedValid', 'catchAllResolvedInvalid'];
 const known = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] != null).map((k) => [k, o[k]]));
 
-function summarize(rows) {
-  const counts = { safe: 0, avoid: 0, judgement: 0 };
-  const byStatus = {};
+// One page of rows. The totals always cover the whole list; band filters the rows only.
+function summarize(rows, { offset = 0, limit = MAX_ROWS, band } = {}) {
+  const bands = { safe: 0, avoid: 0, judgement: 0 };
+  const statuses = {};
   for (const r of rows) {
-    if (counts[r.band] != null) counts[r.band]++;
-    byStatus[r.status] = (byStatus[r.status] || 0) + 1;
+    if (bands[r.band] != null) bands[r.band]++;
+    statuses[r.status] = (statuses[r.status] || 0) + 1;
   }
-  const compact = rows.slice(0, MAX_ROWS).map((r) => ({ email: r.email, status: r.status, band: r.band, ...known(r, ROW_FACTS) }));
+  const match = band ? rows.filter((r) => r.band === band) : rows;
+  const end = offset + limit;
+  const next = end < match.length ? end : null;
   return {
     total: rows.length,
-    bands: counts,
-    statuses: byStatus,
-    results: compact,
-    ...(rows.length > MAX_ROWS ? { note: `Only the first ${MAX_ROWS} rows are shown. Use the SMTPing dashboard or the smtping CLI to export the full CSV.` } : {}),
+    bands,
+    statuses,
+    ...(band ? { band, matching: match.length } : {}),
+    offset,
+    next_offset: next,
+    results: match.slice(offset, end).map((r) => ({ email: r.email, status: r.status, band: r.band, ...known(r, ROW_FACTS) })),
+    ...(next != null ? { note: `Rows ${offset + 1} to ${end} of ${match.length}. For the next ones, call get_bulk_job with this job_id${band ? `, band ${band}` : ''} and offset ${next}. export_results writes them all to a CSV file.` } : {}),
   };
 }
-
 
 // Progress of one job in the tool's snake_case shape. The counts are what the API says, never a guess.
 function progressOf(j) {
@@ -101,7 +111,7 @@ server.registerTool(
   'verify_email',
   {
     title: 'Verify an email address',
-    description: 'Verifies one email address with SMTPing. Returns a status (valid, invalid, catchall, spamtrap, disposable, risky, risky_legacy, etc.) and a band: safe (send), avoid (remove) or judgement (your call). Status catchall: the domain accepts every address and this one could not be confirmed. Status risky: the address was checked, but nothing proves that the mailbox exists or not. Status unknown: it could not be checked this time, and is free. catchAllDomain (yes, no or unknown) tells whether the domain accepts every address; catchAllResolved is true when it does and the address still got a clear verdict, valid or invalid. When they are missing, they are not known. Costs 1 credit.',
+    description: 'Verifies one email address with SMTPing. Returns a status (valid, invalid, catchall, spamtrap, disposable, risky, risky_legacy, etc.) and a band: safe (send), avoid (remove) or judgement (your call). Status catchall: the domain accepts every address and this one could not be confirmed. Status risky: the address was checked, but nothing proves that the mailbox exists or not. Status unknown: it could not be checked this time, and is free. Status allowlisted: the address is on your own allow list; band safe, free. catchAllDomain (yes, no or unknown) tells whether the domain accepts every address; catchAllResolved is true when it does and the address still got a clear verdict, valid or invalid. When they are missing, they are not known. Costs 1 ping.',
     inputSchema: { email: z.string().describe('The email address to verify') },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
@@ -114,7 +124,7 @@ server.registerTool(
   'verify_list',
   {
     title: 'Verify a list of email addresses',
-    description: `Verifies a list of addresses as one SMTPing bulk job (deduplicated, up to 100,000). Waits up to ${WAIT_SECONDS} seconds; if the job is still running, returns a job_id to pass to get_bulk_job later. Costs 1 credit per unique address.`,
+    description: `Verifies a list of addresses as one SMTPing bulk job (deduplicated, up to 100,000). Waits up to ${WAIT_SECONDS} seconds; if the job is still running, returns a job_id to pass to get_bulk_job later. Costs 1 ping per unique address.`,
     inputSchema: {
       emails: z.array(z.string()).min(1).describe('Email addresses to verify'),
       wait_seconds: z.number().int().min(0).max(600).optional().describe(`How long to wait for results. Default ${WAIT_SECONDS}. Use 0 to only start the job.`),
@@ -140,19 +150,86 @@ server.registerTool(
 );
 
 server.registerTool(
+  'verify_file',
+  {
+    title: 'Verify a file of email addresses',
+    description: `Verifies every email address of a local .csv or .txt file as one SMTPing bulk job, without reading the file into the conversation. Use it instead of verify_list whenever the addresses are in a file. Any layout works: all columns are read, duplicates are removed, up to 100,000 addresses. Returns total_emails and duplicates_removed. Waits up to ${FILE_WAIT_SECONDS} seconds; when the job is finished, returns the totals and the first ${FILE_ROWS} rows, otherwise a job_id for get_bulk_job. export_results then writes every row to a CSV file. Costs 1 ping per unique address; unknown and allowlisted are free. A missing file, an empty file or a file with no address costs nothing.`,
+    inputSchema: {
+      path: z.string().describe('Full path of the .csv or .txt file on this computer'),
+      wait_seconds: z.number().int().min(0).max(600).optional().describe(`How long to wait for results. Default ${FILE_WAIT_SECONDS}. Use 0 to only start the job.`),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  },
+  async ({ path, wait_seconds }) => {
+    try {
+      const { file, emails, found } = readEmailFile(path);
+      const smtping = api();
+      let job;
+      try {
+        job = await api({ maxRetries: 0 }).bulk.create(emails); // no retry: a second try could start, and charge, the list twice
+      } catch (e) {
+        if ((!e.status || e.status >= 500) && e.name !== 'ValidationError') e.message += '. The list may have started: call list_bulk_jobs before trying again.';
+        throw e;
+      }
+      const started = { job_id: job.jobId, file, total_emails: job.totalEmails, duplicates_removed: found - emails.length };
+      const wait = (wait_seconds ?? FILE_WAIT_SECONDS) * 1000;
+      if (wait) {
+        try {
+          const rows = await smtping.bulk.wait(job.jobId, { timeout: wait, interval: 3000 });
+          return text({ ...started, status: 'Succeeded', ...summarize(rows, { limit: FILE_ROWS }) });
+        } catch (e) {
+          if (e.name === 'JobFailedError') throw e; // anything else: the job goes on, keep its job_id
+        }
+      }
+      return text({ ...started, status: wait ? 'Processing' : job.status, next: 'Call get_bulk_job with this job_id in a minute, then export_results for the full CSV. Do not send the file again. If the job_id is lost, list_bulk_jobs finds it.' });
+    } catch (e) { return fail(e); }
+  },
+);
+
+server.registerTool(
+  'export_results',
+  {
+    title: 'Export the results to a CSV file',
+    description: 'Writes every result of one finished SMTPing bulk job to a new CSV file on this computer, one row per address with its status and band, whatever the size of the list. Never overwrites a file. Free. No job_id? Call list_bulk_jobs first.',
+    inputSchema: {
+      job_id: z.string().describe('The job_id returned by verify_file, verify_list or list_bulk_jobs'),
+      path: z.string().describe('Full path of the .csv file to create. It must not exist yet.'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  },
+  async ({ job_id, path }) => {
+    try {
+      const file = newCsvPath(path);
+      const smtping = api();
+      const st = await smtping.bulk.get(job_id);
+      if (st.status !== 'Succeeded') throw new Error(`This job is not finished: ${st.status}, ${st.processedEmails ?? 0} of ${st.totalEmails ?? '?'} addresses. No file was written.`);
+      const rows = await smtping.bulk.results(job_id);
+      writeResults(file, rows);
+      const { total, bands, statuses } = summarize(rows, { limit: 1 });
+      return text({ job_id, file, rows_written: total, bands, statuses });
+    } catch (e) { return fail(e); }
+  },
+);
+
+server.registerTool(
   'get_bulk_job',
   {
     title: 'Get a bulk job',
-    description: 'Answers "how far along is my list?" for one SMTPing bulk job: status, processed_emails, total_emails and remaining_emails (and queue_position while it is Preparing), plus counts_so_far while it runs (there, risky is the total of everything not valid, invalid or unknown; riskyBreakdown.riskyVerdict is the risky status alone and is already in that total). Once it has succeeded, returns the results, with catchAllResolvedValid and catchAllResolvedInvalid when known: addresses on catch-all domains that still got a clear verdict, already included in valid and invalid. Free. No job_id? Call list_bulk_jobs first.',
-    inputSchema: { job_id: z.string().describe('The job_id returned by verify_list or list_bulk_jobs') },
+    description: 'Answers "how far along is my list?" for one SMTPing bulk job: status, processed_emails, total_emails and remaining_emails (and queue_position while it is Preparing), plus counts_so_far while it runs (there, risky is the total of everything not valid, invalid or unknown; riskyBreakdown.riskyVerdict is the risky status alone and is already in that total). Once it has succeeded, returns the results, up to 1000 rows per call: while next_offset is not null, call again with offset = next_offset to read the rest. band returns only the safe, avoid or judgement rows; the totals still cover the whole list. Comes with catchAllResolvedValid and catchAllResolvedInvalid when known: addresses on catch-all domains that still got a clear verdict, already included in valid and invalid. Free. No job_id? Call list_bulk_jobs first.',
+    inputSchema: {
+      job_id: z.string().describe('The job_id returned by verify_file, verify_list or list_bulk_jobs'),
+      offset: z.number().int().min(0).optional().describe('First row to return, from 0. Default 0. Pass the next_offset of the previous call.'),
+      limit: z.number().int().min(1).max(MAX_ROWS).optional().describe(`Rows to return, 1-${MAX_ROWS}. Default ${MAX_ROWS}.`),
+      band: z.enum(['safe', 'avoid', 'judgement']).optional().describe('Only the rows of this band. Omit for every row.'),
+    },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
-  async ({ job_id }) => {
+  async ({ job_id, offset, limit, band }) => {
     try {
       const smtping = api();
       const st = await smtping.bulk.get(job_id);
       if (st.status !== 'Succeeded') return text(progressOf({ jobId: job_id, ...st }));
-      return text({ job_id, status: st.status, total_emails: st.totalEmails ?? null, remaining_emails: 0, ...known(st.summary, JOB_FACTS), ...summarize(await smtping.bulk.results(job_id)) });
+      return text({ job_id, status: st.status, total_emails: st.totalEmails ?? null, remaining_emails: 0, ...known(st.summary, JOB_FACTS), ...summarize(await smtping.bulk.results(job_id), { offset, limit, band }) });
     } catch (e) { return fail(e); }
   },
 );
@@ -216,7 +293,7 @@ server.registerTool(
   'verify_offline',
   {
     title: 'Offline pre-send check',
-    description: 'Checks one address using only SMTPing data, without contacting the mail server: syntax, MX, the spamtrap, complainer, blacklisted, spambot, disposable, typo and role lists, then the verdict of an earlier full verification of the same address. Returns status reject with reasons, a recorded verdict with verifiedAt (source history), or unknown. Needs 1 available credit; charges 1 only for a reject or a history verdict, unknown is free.',
+    description: 'Checks one address using only SMTPing data, without contacting the mail server: syntax, MX, the spamtrap, complainer, blacklisted, spambot, disposable, typo and role lists, then the verdict of an earlier full verification of the same address. Returns status reject with reasons, a recorded verdict with verifiedAt (source history), or unknown. Needs 1 available ping; charges 1 only for a reject or a history verdict, unknown is free.',
     inputSchema: { email: z.string().describe('The email address to check') },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
@@ -233,7 +310,7 @@ server.registerTool(
   'check_catchall',
   {
     title: 'Check whether a domain is catch-all',
-    description: 'Tells whether a domain accepts mail for every address (result catchall, not_catchall or unknown), detected the same way as a full verification. Pass a domain, or an email address and only its domain is checked. Costs 1 credit; answers are cached per domain for 7 days (1 hour for unknown) and a cached answer is free. Unknown is never charged.',
+    description: 'Tells whether a domain accepts mail for every address (result catchall, not_catchall or unknown), detected the same way as a full verification. Pass a domain, or an email address and only its domain is checked. Costs 1 ping; answers are cached per domain for 7 days (1 hour for unknown) and a cached answer is free. Unknown is never charged.',
     inputSchema: {
       domain: z.string().optional().describe('The domain to check, e.g. example.com'),
       email: z.string().optional().describe('An email address whose domain should be checked. Ignored when domain is set.'),
@@ -253,8 +330,8 @@ server.registerTool(
 server.registerTool(
   'get_credits',
   {
-    title: 'Get remaining credits',
-    description: 'Returns the remaining SMTPing credit balance and plan. Free.',
+    title: 'Get remaining pings',
+    description: 'Returns the remaining SMTPing ping balance and plan. Free.',
     inputSchema: {},
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
