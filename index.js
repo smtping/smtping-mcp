@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { Smtping } from '@smtping/sdk';
 import { readEmailFile, newCsvPath, writeResults } from './files.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const MAX_ROWS = 1000;
 const WAIT_SECONDS = 120;
 const FILE_ROWS = 100; // rows shown right after a file; the rest through get_bulk_job or export_results
@@ -105,6 +105,16 @@ async function listJobs(smtping, { status, page = 1, page_size = 20 } = {}) {
   };
 }
 
+// One try only: after a lost answer, a second one could start, and charge, the same list twice.
+async function createList(emails) {
+  try {
+    return await api({ maxRetries: 0 }).bulk.create(emails);
+  } catch (e) {
+    if ((!e.status || e.status >= 500) && e.name !== 'ValidationError') e.message += '. The list may have started: call list_bulk_jobs before trying again.';
+    throw e;
+  }
+}
+
 const server = new McpServer({ name: 'smtping', version: VERSION });
 
 server.registerTool(
@@ -135,7 +145,7 @@ server.registerTool(
     try {
       const smtping = api();
       if (emails.length <= 10) return text(summarize(await smtping.verifyMany(emails)));
-      const job = await smtping.bulk.create(emails);
+      const job = await createList(emails);
       const wait = (wait_seconds ?? WAIT_SECONDS) * 1000;
       if (!wait) return text({ job_id: job.jobId, status: job.status, total: job.totalEmails, next: 'Call get_bulk_job with this job_id. If it is lost, list_bulk_jobs finds it.' });
       try {
@@ -164,13 +174,7 @@ server.registerTool(
     try {
       const { file, emails, found } = readEmailFile(path);
       const smtping = api();
-      let job;
-      try {
-        job = await api({ maxRetries: 0 }).bulk.create(emails); // no retry: a second try could start, and charge, the list twice
-      } catch (e) {
-        if ((!e.status || e.status >= 500) && e.name !== 'ValidationError') e.message += '. The list may have started: call list_bulk_jobs before trying again.';
-        throw e;
-      }
+      const job = await createList(emails);
       const started = { job_id: job.jobId, file, total_emails: job.totalEmails, duplicates_removed: found - emails.length };
       const wait = (wait_seconds ?? FILE_WAIT_SECONDS) * 1000;
       if (wait) {

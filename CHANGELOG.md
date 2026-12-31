@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+### Fixed
+
+- `verify_list` never creates the same list twice. After a cut connection it used to be sent again, although the API could already have received it. The answer now says to call `list_bulk_jobs` before trying again.
+
 ## 1.4.0
 
 ### Added
