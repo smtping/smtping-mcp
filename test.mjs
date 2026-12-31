@@ -128,6 +128,13 @@ test('a running job gives its job_id, and no export', async () => {
   assert.equal(fs.existsSync(out), false);
 });
 
+test('verify_list never sends the list twice', async () => {
+  const emails = Array.from({ length: 11 }, (_, i) => `u${i}@example.com`);
+  api.state.failCreate = 502;
+  await refused('verify_list', { emails }, /list_bulk_jobs before trying again/);
+  assert.equal(api.state.creates.length, 1);
+});
+
 test('verify_list still works', async () => {
   const small = await call('verify_list', { emails: ['a@example.com'] });
   assert.equal(small.total, 1);
